@@ -1,0 +1,44 @@
+name: blue-green-drill
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    env:
+      # CI 里没有现成的 ClickHouse，用 compose 的 ci profile 拉起 bg-clickhouse
+      CH_CONTAINER: bg-clickhouse
+      CH_USER: default
+      CH_PASSWORD: ''
+      CH_DB: bluegreen
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 启动数据库
+        run: docker compose --profile ci up -d --wait
+
+      - name: 预检
+        run: pwsh ./scripts/bluegreen.ps1 check -ReportPath artifacts/check.md
+
+      - name: 端到端演练
+        run: pwsh ./scripts/bluegreen.ps1 drill -ReportPath artifacts/drill.md
+
+      - name: 归档报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bluegreen-reports
+          path: artifacts/
+
+      - name: 失败时输出容器日志
+        if: failure()
+        run: docker compose --profile ci logs --tail 200
+
+      - name: 清理
+        if: always()
+        run: docker compose --profile ci down -v --remove-orphans
