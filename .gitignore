@@ -26,5 +26,15 @@ replay_pid*
 # local environment
 .env
 
+# Java / Maven
+target/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Helm
+*.tgz
+
 # 运行生成的报告
 reports/

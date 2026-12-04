@@ -1,0 +1,13 @@
+apiVersion: v2
+name: bluegreen-sync
+description: PostgreSQL + ClickHouse blue/green data sync and monitoring service
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - blue-green
+  - postgresql
+  - clickhouse
+  - data-sync
+maintainers:
+  - name: platform-team

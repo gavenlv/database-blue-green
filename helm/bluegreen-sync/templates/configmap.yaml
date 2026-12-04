@@ -1,0 +1,23 @@
+{{- if and (eq .Values.environment "prod") (not .Values.secrets.create) (not .Values.secrets.existingSecret) (not .Values.secretManager.enabled) }}
+{{- fail "prod 环境必须配置 secrets.existingSecret、secrets.create 或 secretManager.enabled" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bluegreen-sync.fullname" . }}-config
+  labels:
+    {{- include "bluegreen-sync.labels" . | nindent 4 }}
+data:
+  PORT: "8080"
+  BG_ENV: {{ .Values.environment | quote }}
+  PG_URL: {{ .Values.config.pgUrl | quote }}
+  PG_USER: {{ .Values.config.pgUser | quote }}
+  CH_URL: {{ .Values.config.chUrl | quote }}
+  CH_USER: {{ .Values.config.chUser | quote }}
+  BG_SCHEDULER_ENABLED: {{ .Values.config.schedulerEnabled | quote }}
+  BG_VERIFY_INTERVAL: {{ .Values.config.verifyInterval | quote }}
+  BG_VERIFY_INITIAL_DELAY: {{ .Values.config.verifyInitialDelay | quote }}
+  JAVA_TOOL_OPTIONS: {{ .Values.config.javaToolOptions | quote }}
+  {{- if .Values.config.corsAllowedOrigins }}
+  BG_CORS_ALLOWED_ORIGINS: {{ .Values.config.corsAllowedOrigins | quote }}
+  {{- end }}

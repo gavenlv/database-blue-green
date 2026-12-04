@@ -1,0 +1,175 @@
+nameOverride: ""
+fullnameOverride: ""
+
+# 环境标识，会展示在前端与 /api/info 中
+environment: dev
+replicaCount: 2
+
+image:
+  repository: bluegreen-sync-service
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  # GKE Workload Identity 示例：
+  # iam.gke.io/gcp-service-account: bg-sync@my-project.iam.gserviceaccount.com
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+config:
+  # Cloud SQL Auth Proxy 启用时，PostgreSQL 指向 127.0.0.1
+  pgUrl: jdbc:postgresql://127.0.0.1:5432/bluegreen?sslmode=disable
+  pgUser: bg
+  chUrl: jdbc:clickhouse://clickhouse:8123/bluegreen
+  chUser: default
+  schedulerEnabled: true
+  verifyInterval: PT5M
+  verifyInitialDelay: PT30S
+  # 前后端同域部署时留空；独立前端域名时填写，逗号分隔
+  corsAllowedOrigins: ""
+  javaToolOptions: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp -Djava.security.egd=file:/dev/urandom"
+
+secrets:
+  # 三者只能选一：create / existingSecret / secretManager.enabled
+  create: false
+  existingSecret: ""
+  pgPasswordKey: pg-password
+  chPasswordKey: ch-password
+  pgPassword: ""
+  chPassword: ""
+
+# GKE Secret Manager + Secrets Store CSI Driver
+# 挂载为 configtree 后，Spring 读取 bluegreen.pg.password / bluegreen.ch.password
+secretManager:
+  enabled: false
+  secrets: []
+  # - resourceName: projects/my-project/secrets/bluegreen-pg-password/versions/latest
+  #   path: bluegreen.pg.password
+  # - resourceName: projects/my-project/secrets/bluegreen-ch-password/versions/latest
+  #   path: bluegreen.ch.password
+
+# 可选 Cloud SQL Auth Proxy sidecar（Workload Identity + auto IAM authn）
+cloudSql:
+  enabled: false
+  instanceConnectionName: ""
+  image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.0
+  autoIamAuthn: true
+  port: 5432
+  resources: {}
+
+# Helm pre-install/pre-upgrade 迁移 Job
+migrations:
+  enabled: true
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: false
+  className: gce
+  annotations: {}
+  hosts:
+    - host: bg.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+livenessProbe:
+  httpGet:
+    path: /actuator/health/liveness
+    port: http
+  initialDelaySeconds: 20
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /actuator/health/readiness
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+startupProbe:
+  httpGet:
+    path: /actuator/health/liveness
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 30
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+networkPolicy:
+  enabled: false
+  ingress: []
+  egress:
+    - {}
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}

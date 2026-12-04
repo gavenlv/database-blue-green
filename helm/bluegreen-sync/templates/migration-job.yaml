@@ -1,0 +1,107 @@
+{{- if .Values.migrations.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "bluegreen-sync.fullname" . }}-migrate
+  labels:
+    {{- include "bluegreen-sync.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.migrations.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "bluegreen-sync.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "bluegreen-sync.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.migrations.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.migrations.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.migrations.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "bluegreen-sync.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - java
+          args:
+            - "-jar"
+            - "/app/app.jar"
+            - "--spring.main.web-application-type=none"
+            - "--bluegreen.migrations.run=true"
+            - "--bluegreen.migrations.exit-after=true"
+            - "--bluegreen.scheduler.enabled=false"
+          envFrom:
+            - configMapRef:
+                name: {{ include "bluegreen-sync.fullname" . }}-config
+          env:
+            {{- include "bluegreen-sync.secretEnv" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.secretManager.enabled }}
+            - name: secrets-store
+              mountPath: /mnt/secrets
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+        {{- if .Values.cloudSql.enabled }}
+        - name: cloud-sql-proxy
+          image: {{ .Values.cloudSql.image }}
+          args:
+            - "--structured-logs"
+            - "--port={{ .Values.cloudSql.port }}"
+            {{- if .Values.cloudSql.autoIamAuthn }}
+            - "--auto-iam-authn"
+            {{- end }}
+            - {{ required "cloudSql.instanceConnectionName 不能为空" .Values.cloudSql.instanceConnectionName | quote }}
+          resources:
+            {{- toYaml .Values.cloudSql.resources | nindent 12 }}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+        {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.secretManager.enabled }}
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ include "bluegreen-sync.fullname" . }}
+        {{- end }}
+{{- end }}

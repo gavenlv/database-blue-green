@@ -1,0 +1,87 @@
+environment: prod
+replicaCount: 3
+
+image:
+  repository: bluegreen-sync-service
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  annotations:
+    iam.gke.io/gcp-service-account: bg-sync-prod@REPLACE_ME.iam.gserviceaccount.com
+
+config:
+  pgUrl: jdbc:postgresql://127.0.0.1:5432/bluegreen?sslmode=disable
+  pgUser: bg
+  chUrl: jdbc:clickhouse://clickhouse.prod.svc.cluster.local:8123/bluegreen
+  chUser: default
+  schedulerEnabled: true
+  verifyInterval: PT5M
+  corsAllowedOrigins: https://bg.example.com
+
+cloudSql:
+  enabled: true
+  instanceConnectionName: REPLACE_ME:asia-east1:bluegreen-prod
+  autoIamAuthn: true
+
+# 生产使用 Secret Manager CSI，避免密码进入 values / Kubernetes Secret
+secretManager:
+  enabled: true
+  secrets:
+    - resourceName: projects/REPLACE_ME/secrets/bluegreen-pg-password/versions/latest
+      path: bluegreen.pg.password
+    - resourceName: projects/REPLACE_ME/secrets/bluegreen-ch-password/versions/latest
+      path: bluegreen.ch.password
+
+secrets:
+  existingSecret: ""
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+pdb:
+  enabled: true
+  minAvailable: 2
+
+ingress:
+  enabled: true
+  className: gce
+  annotations:
+    kubernetes.io/ingress.global-static-ip-name: REPLACE_ME-bg-prod-ip
+    networking.gke.io/managed-certificates: bg-prod-cert
+  hosts:
+    - host: bg.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - {}
+
+serviceMonitor:
+  enabled: true
+  interval: 30s
+  labels:
+    release: prometheus

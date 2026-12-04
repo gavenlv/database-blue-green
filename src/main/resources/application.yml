@@ -1,0 +1,78 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+
+spring:
+  application:
+    name: bluegreen-sync-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          max-age: 365d
+          cache-public: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    # 使用自定义的 PostgreSQL / ClickHouse 健康指示器，关闭自动单数据源健康检查
+    db:
+      enabled: false
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: PostgreSQL + ClickHouse blue/green data sync and monitoring
+    environment: ${bluegreen.environment:local}
+
+bluegreen:
+  environment: ${BG_ENV:local}
+  pg:
+    url: ${PG_URL:jdbc:postgresql://localhost:55432/bluegreen}
+    username: ${PG_USER:bg}
+    password: ${PG_PASSWORD:bg}
+    pool-size: ${PG_POOL_SIZE:10}
+    connection-timeout: ${PG_CONNECTION_TIMEOUT:5s}
+  ch:
+    url: ${CH_URL:jdbc:clickhouse://localhost:8123/bluegreen}
+    username: ${CH_USER:default}
+    password: ${CH_PASSWORD:}
+    pool-size: ${CH_POOL_SIZE:5}
+    connection-timeout: ${CH_CONNECTION_TIMEOUT:5s}
+  migrations:
+    run: ${BG_MIGRATIONS_RUN:false}
+    exit-after: ${BG_MIGRATIONS_EXIT_AFTER:false}
+  scheduler:
+    enabled: ${BG_SCHEDULER_ENABLED:true}
+    verify-interval: ${BG_VERIFY_INTERVAL:PT5M}
+    initial-delay: ${BG_VERIFY_INITIAL_DELAY:PT30S}
+  cors:
+    allowed-origins: ${BG_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+
+logging:
+  level:
+    root: INFO
+    io.bluegreen: INFO
+    com.zaxxer.hikari: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+访问地址：
+  http{{ if .Values.ingress.tls }}s{{ end }}://{{ (first .Values.ingress.hosts).host }}/
+{{- else }}
+本地访问：
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "bluegreen-sync.fullname" . }} 8080:{{ .Values.service.port }}
+  然后打开 http://localhost:8080
+{{- end }}
+
+环境：{{ .Values.environment }}
+命名空间：{{ .Release.Namespace }}
+镜像：{{ include "bluegreen-sync.image" . }}
+
+健康检查：
+  /actuator/health
+  /actuator/prometheus
+
+迁移 Job：
+{{- if .Values.migrations.enabled }}
+  Helm 会在 install/upgrade 前执行 {{ include "bluegreen-sync.fullname" . }}-migrate。
+  如失败：kubectl -n {{ .Release.Namespace }} logs job/{{ include "bluegreen-sync.fullname" . }}-migrate
+{{- else }}
+  已关闭，需自行确保数据库迁移完成。
+{{- end }}
+
+密钥：
+{{- if .Values.secretManager.enabled }}
+  使用 Secret Manager CSI，文件挂载到 /mnt/secrets，Spring 通过 configtree 读取。
+  请确认 Workload Identity 服务账号有访问对应 secret 的权限。
+{{- else if .Values.secrets.existingSecret }}
+  使用已有 Secret：{{ .Values.secrets.existingSecret }}（键：{{ .Values.secrets.pgPasswordKey }}、{{ .Values.secrets.chPasswordKey }}）
+{{- else if .Values.secrets.create }}
+  已由 Helm 创建 Secret：{{ include "bluegreen-sync.fullname" . }}
+{{- else }}
+  未配置密码来源，服务将使用内置默认值；生产环境请务必配置 Secret。
+{{- end }}
