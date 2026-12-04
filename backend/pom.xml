@@ -15,7 +15,7 @@
     <artifactId>bluegreen-sync-service</artifactId>
     <version>0.1.0</version>
     <name>bluegreen-sync-service</name>
-    <description>PostgreSQL + ClickHouse blue/green data sync and monitoring service</description>
+    <description>PostgreSQL + ClickHouse + Superset blue/green sync and monitoring service</description>
 
     <properties>
         <java.version>25</java.version>
@@ -70,13 +70,13 @@
             </resource>
             <!-- 复用仓库已有的迁移脚本，避免在应用内复制一份 -->
             <resource>
-                <directory>${project.basedir}/migrations</directory>
+                <directory>${project.basedir}/../migrations</directory>
                 <targetPath>migrations</targetPath>
                 <filtering>false</filtering>
             </resource>
             <!-- 前端构建产物；未构建前端时该目录不存在，Maven 会跳过 -->
             <resource>
-                <directory>${project.basedir}/frontend/dist</directory>
+                <directory>${project.basedir}/../frontend/dist</directory>
                 <targetPath>static</targetPath>
                 <filtering>false</filtering>
             </resource>

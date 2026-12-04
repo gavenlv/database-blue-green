@@ -43,6 +43,9 @@ config:
   pgUser: bg
   chUrl: jdbc:clickhouse://clickhouse:8123/bluegreen
   chUser: default
+  # Superset 元数据库（语义层 dashboard / chart / dataset）
+  ssUrl: jdbc:postgresql://superset-metadata:5432/superset?sslmode=disable
+  ssUser: bg_superset
   schedulerEnabled: true
   verifyInterval: PT5M
   verifyInitialDelay: PT30S
@@ -56,8 +59,10 @@ secrets:
   existingSecret: ""
   pgPasswordKey: pg-password
   chPasswordKey: ch-password
+  ssPasswordKey: ss-password
   pgPassword: ""
   chPassword: ""
+  ssPassword: ""
 
 # GKE Secret Manager + Secrets Store CSI Driver
 # 挂载为 configtree 后，Spring 读取 bluegreen.pg.password / bluegreen.ch.password
@@ -68,6 +73,8 @@ secretManager:
   #   path: bluegreen.pg.password
   # - resourceName: projects/my-project/secrets/bluegreen-ch-password/versions/latest
   #   path: bluegreen.ch.password
+  # - resourceName: projects/my-project/secrets/bluegreen-ss-password/versions/latest
+  #   path: bluegreen.superset.password
 
 # 可选 Cloud SQL Auth Proxy sidecar（Workload Identity + auto IAM authn）
 cloudSql:

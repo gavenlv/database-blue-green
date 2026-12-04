@@ -2,7 +2,8 @@ package io.bluegreen.domain;
 
 public enum Engine {
     PG("PostgreSQL"),
-    CH("ClickHouse");
+    CH("ClickHouse"),
+    SS("Superset");
 
     private final String displayName;
 

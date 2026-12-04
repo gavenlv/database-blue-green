@@ -15,6 +15,8 @@ config:
   pgUser: bg
   chUrl: jdbc:clickhouse://clickhouse.staging.svc.cluster.local:8123/bluegreen
   chUser: default
+  ssUrl: jdbc:postgresql://superset-metadata.staging.svc.cluster.local:5432/superset?sslmode=disable
+  ssUser: bg_superset
   schedulerEnabled: true
   verifyInterval: PT5M
 

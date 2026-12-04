@@ -5,7 +5,8 @@ import java.util.Locale;
 public enum EngineScope {
     ALL,
     PG,
-    CH;
+    CH,
+    SS;
 
     public static EngineScope parse(String value) {
         if (value == null || value.isBlank()) {
@@ -14,7 +15,7 @@ public enum EngineScope {
         try {
             return valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("engine 只能是 ALL、PG 或 CH，实际为: " + value);
+            throw new IllegalArgumentException("engine 只能是 ALL、PG、CH 或 SS，实际为: " + value);
         }
     }
 

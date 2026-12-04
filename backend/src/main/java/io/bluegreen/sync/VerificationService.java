@@ -6,6 +6,7 @@ import io.bluegreen.domain.Engine;
 import io.bluegreen.domain.EngineScope;
 import io.bluegreen.domain.VerifyResult;
 import io.bluegreen.pg.PostgresBlueGreenRepository;
+import io.bluegreen.ss.SupersetBlueGreenRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;
@@ -16,13 +17,16 @@ public class VerificationService {
 
     private final PostgresBlueGreenRepository postgres;
     private final ClickHouseBlueGreenRepository clickHouse;
+    private final SupersetBlueGreenRepository superset;
     private final AuditRepository audit;
 
     public VerificationService(PostgresBlueGreenRepository postgres,
                                ClickHouseBlueGreenRepository clickHouse,
+                               SupersetBlueGreenRepository superset,
                                AuditRepository audit) {
         this.postgres = postgres;
         this.clickHouse = clickHouse;
+        this.superset = superset;
         this.audit = audit;
     }
 
@@ -37,6 +41,11 @@ public class VerificationService {
             VerifyResult result = clickHouse.verify();
             audit.saveVerification(Engine.CH, result);
             results.put(Engine.CH, result);
+        }
+        if (scope.covers(Engine.SS)) {
+            VerifyResult result = superset.verify();
+            audit.saveVerification(Engine.SS, result);
+            results.put(Engine.SS, result);
         }
         return results;
     }

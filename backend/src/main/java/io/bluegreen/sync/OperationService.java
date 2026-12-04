@@ -12,6 +12,7 @@ import io.bluegreen.domain.VerifyResult;
 import io.bluegreen.error.SyncException;
 import io.bluegreen.pg.BackfillBatch;
 import io.bluegreen.pg.PostgresBlueGreenRepository;
+import io.bluegreen.ss.SupersetBlueGreenRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +32,7 @@ public class OperationService {
 
     private final PostgresBlueGreenRepository postgres;
     private final ClickHouseBlueGreenRepository clickHouse;
+    private final SupersetBlueGreenRepository superset;
     private final VerificationService verificationService;
     private final AuditRepository audit;
 
@@ -39,10 +41,12 @@ public class OperationService {
 
     public OperationService(PostgresBlueGreenRepository postgres,
                             ClickHouseBlueGreenRepository clickHouse,
+                            SupersetBlueGreenRepository superset,
                             VerificationService verificationService,
                             AuditRepository audit) {
         this.postgres = postgres;
         this.clickHouse = clickHouse;
+        this.superset = superset;
         this.verificationService = verificationService;
         this.audit = audit;
     }
@@ -186,6 +190,16 @@ public class OperationService {
             ch.put("completed", progress.completed());
             detail.put("ch", ch);
         }
+        if (scope.covers(Engine.SS)) {
+            int objects = superset.sync();
+            BackfillProgress progress = superset.snapshot().progress();
+            Map<String, Object> ss = new LinkedHashMap<>();
+            ss.put("objects", objects);
+            ss.put("replicated", progress.lastId());
+            ss.put("total", progress.maxId());
+            ss.put("completed", progress.completed());
+            detail.put("ss", ss);
+        }
     }
 
     private boolean doVerify(EngineScope scope, Map<String, Object> detail) {
@@ -221,6 +235,18 @@ public class OperationService {
                 throw e;
             }
         }
+        if (scope.covers(Engine.SS)) {
+            try {
+                engines.put("SS", switchResult(superset.switchTarget(target, force)));
+            } catch (SyncException e) {
+                engines.put("SS", failedResult(e.getMessage()));
+                detail.put("engines", engines);
+                if (engines.containsKey("PG") || engines.containsKey("CH")) {
+                    detail.put("partial", true);
+                }
+                throw e;
+            }
+        }
         detail.put("engines", engines);
     }
 
@@ -239,6 +265,14 @@ public class OperationService {
                 throw SyncException.gate(
                         "ClickHouse 回填尚未完成（last_id=%d），拒绝切换；确需强切请开启 force"
                                 .formatted(snapshot.backfill().lastId()));
+            }
+        }
+        if (scope.covers(Engine.SS)) {
+            BackfillProgress progress = superset.snapshot().progress();
+            if (!progress.completed()) {
+                throw SyncException.gate(
+                        "Superset 影子对象尚未复制完成（%d/%d），拒绝切换；确需强切请开启 force"
+                                .formatted(progress.lastId(), progress.maxId()));
             }
         }
         if (!doVerify(scope, detail)) {

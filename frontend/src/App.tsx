@@ -43,7 +43,7 @@ interface TrendSample {
 
 type TrendMap = Record<EngineName, TrendSample[]>;
 
-const EMPTY_TRENDS: TrendMap = { PG: [], CH: [] };
+const EMPTY_TRENDS: TrendMap = { PG: [], CH: [], SS: [] };
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -111,7 +111,7 @@ export default function App() {
       setStatus(next);
       setError(null);
       setTrends((previous) => {
-        const updated: TrendMap = { PG: [...previous.PG], CH: [...previous.CH] };
+        const updated: TrendMap = { PG: [...previous.PG], CH: [...previous.CH], SS: [...previous.SS] };
         for (const engine of next.engines) {
           if (!engine.reachable) {
             continue;
@@ -243,7 +243,7 @@ export default function App() {
             </div>
             <div>
               <h1>Blue/Green 数据同步控制台</h1>
-              <p>PostgreSQL · ClickHouse 双引擎蓝绿发布监控</p>
+              <p>PostgreSQL · ClickHouse · Superset 语义层蓝绿发布监控</p>
             </div>
           </div>
           <div className="topbar-right">
@@ -382,7 +382,7 @@ export default function App() {
           <div className="empty-state">
             <AlertIcon width={22} height={22} />
             <h2>没有可用的引擎状态</h2>
-            <p>请确认 PostgreSQL 与 ClickHouse 已启动，并已执行数据库迁移。</p>
+            <p>请确认 PostgreSQL、ClickHouse 与 Superset 已启动，并已执行数据库迁移。</p>
           </div>
         ) : (
           <div className="engine-grid">

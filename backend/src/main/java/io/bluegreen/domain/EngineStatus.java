@@ -18,7 +18,10 @@ public record EngineStatus(
         VerifyResult lastVerification,
         boolean inSync,
         List<String> issues,
-        String error
+        String error,
+        // Superset 语义层专用：blue / green 两侧 dataset、chart、dashboard 数量
+        ObjectMetrics blueObjects,
+        ObjectMetrics greenObjects
 ) {
 
     public EngineStatus {

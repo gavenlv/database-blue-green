@@ -120,6 +120,8 @@ export function engineLabel(engine: EngineName | EngineScope): string {
       return 'PostgreSQL';
     case 'CH':
       return 'ClickHouse';
+    case 'SS':
+      return 'Superset';
     default:
       return '全部引擎';
   }
@@ -162,6 +164,11 @@ export function checkLabel(name: string): string {
     row_count: '行数一致',
     amount_sum: '金额合计一致',
     content_diff: '逐行内容一致',
+    physical_rows: '镜像行数一致',
+    dataset_mirror: '数据集结构完整',
+    chart_mirror: '图表定义已镜像',
+    dashboard_bindings: '看板引用完整',
+    orphan_objects: '映射无孤儿',
   };
   return labels[name] ?? name;
 }

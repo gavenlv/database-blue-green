@@ -14,6 +14,8 @@ data:
   PG_USER: {{ .Values.config.pgUser | quote }}
   CH_URL: {{ .Values.config.chUrl | quote }}
   CH_USER: {{ .Values.config.chUser | quote }}
+  SS_URL: {{ .Values.config.ssUrl | quote }}
+  SS_USER: {{ .Values.config.ssUser | quote }}
   BG_SCHEDULER_ENABLED: {{ .Values.config.schedulerEnabled | quote }}
   BG_VERIFY_INTERVAL: {{ .Values.config.verifyInterval | quote }}
   BG_VERIFY_INITIAL_DELAY: {{ .Values.config.verifyInitialDelay | quote }}

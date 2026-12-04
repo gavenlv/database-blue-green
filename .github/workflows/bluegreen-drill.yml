@@ -15,6 +15,11 @@ jobs:
       CH_USER: default
       CH_PASSWORD: ''
       CH_DB: bluegreen
+      # CI 里没有 Superset 实例，用空 Postgres 充当元数据库
+      SS_CONTAINER: bg-superset-meta
+      SS_USER: superset
+      SS_PASSWORD: superset
+      SS_DB: superset
 
     steps:
       - uses: actions/checkout@v4

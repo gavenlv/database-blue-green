@@ -49,6 +49,22 @@ public class DataSourceConfig {
         return new HikariDataSource(config);
     }
 
+    @Bean(name = "ssDataSource", destroyMethod = "close")
+    public DataSource ssDataSource(BlueGreenProperties properties) {
+        BlueGreenProperties.Superset superset = properties.getSuperset();
+        HikariConfig config = new HikariConfig();
+        config.setPoolName("ss-pool");
+        config.setJdbcUrl(superset.getUrl());
+        config.setUsername(superset.getUsername());
+        config.setPassword(superset.getPassword());
+        config.setMaximumPoolSize(superset.getPoolSize());
+        config.setMinimumIdle(0);
+        config.setConnectionTimeout(superset.getConnectionTimeout().toMillis());
+        config.setInitializationFailTimeout(-1);
+        config.setConnectionTestQuery("SELECT 1");
+        return new HikariDataSource(config);
+    }
+
     @Bean(name = "pgJdbc")
     public JdbcTemplate pgJdbc(@Qualifier("pgDataSource") DataSource dataSource) {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
@@ -60,6 +76,13 @@ public class DataSourceConfig {
     public JdbcTemplate chJdbc(@Qualifier("chDataSource") DataSource dataSource) {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.setQueryTimeout(120);
+        return jdbcTemplate;
+    }
+
+    @Bean(name = "ssJdbc")
+    public JdbcTemplate ssJdbc(@Qualifier("ssDataSource") DataSource dataSource) {
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        jdbcTemplate.setQueryTimeout(60);
         return jdbcTemplate;
     }
 }

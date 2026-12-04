@@ -59,6 +59,13 @@ bluegreen:
     password: ${CH_PASSWORD:}
     pool-size: ${CH_POOL_SIZE:5}
     connection-timeout: ${CH_CONNECTION_TIMEOUT:5s}
+  # Superset 元数据库（语义层：dashboard / chart / dataset）
+  superset:
+    url: ${SS_URL:jdbc:postgresql://localhost:15434/superset}
+    username: ${SS_USER:superset}
+    password: ${SS_PASSWORD:superset}
+    pool-size: ${SS_POOL_SIZE:3}
+    connection-timeout: ${SS_CONNECTION_TIMEOUT:5s}
   migrations:
     run: ${BG_MIGRATIONS_RUN:false}
     exit-after: ${BG_MIGRATIONS_EXIT_AFTER:false}

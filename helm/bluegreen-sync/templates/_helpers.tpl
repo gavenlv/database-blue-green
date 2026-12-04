@@ -72,5 +72,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     secretKeyRef:
       name: {{ include "bluegreen-sync.secretName" . }}
       key: {{ .Values.secrets.chPasswordKey }}
+- name: SS_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "bluegreen-sync.secretName" . }}
+      key: {{ .Values.secrets.ssPasswordKey }}
 {{- end }}
 {{- end }}

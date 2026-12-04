@@ -1,5 +1,5 @@
-export type EngineName = 'PG' | 'CH';
-export type EngineScope = 'ALL' | 'PG' | 'CH';
+export type EngineName = 'PG' | 'CH' | 'SS';
+export type EngineScope = 'ALL' | 'PG' | 'CH' | 'SS';
 export type Target = 'BLUE' | 'GREEN';
 export type OperationStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'PARTIAL';
 
@@ -7,6 +7,12 @@ export interface TableMetrics {
   rows: number;
   amountSum: number;
   maxId: number;
+}
+
+export interface ObjectMetrics {
+  datasets: number;
+  charts: number;
+  dashboards: number;
 }
 
 export interface BackfillProgress {
@@ -45,6 +51,9 @@ export interface EngineStatus {
   inSync: boolean;
   issues: string[];
   error: string | null;
+  // 仅 Superset 语义层有值：blue / green 两侧的 dataset、chart、dashboard 数量
+  blueObjects: ObjectMetrics | null;
+  greenObjects: ObjectMetrics | null;
 }
 
 export interface OperationRecord {

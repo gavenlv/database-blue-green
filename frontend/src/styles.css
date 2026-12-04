@@ -614,7 +614,7 @@ code,
 
 .engine-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 18px;
   margin-top: 20px;
 }
@@ -643,6 +643,10 @@ code,
 
 .engine-card.engine-ch::before {
   background: linear-gradient(90deg, var(--green), transparent 55%);
+}
+
+.engine-card.engine-ss::before {
+  background: linear-gradient(90deg, var(--accent), transparent 55%);
 }
 
 .engine-head {
@@ -676,6 +680,12 @@ code,
   border-color: color-mix(in srgb, var(--green) 32%, transparent);
   background: var(--green-soft);
   color: var(--green);
+}
+
+.engine-ss .engine-mark {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
 }
 
 .engine-mark b {

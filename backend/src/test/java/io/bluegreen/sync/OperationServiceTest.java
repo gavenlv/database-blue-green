@@ -6,7 +6,9 @@ import io.bluegreen.domain.BackfillProgress;
 import io.bluegreen.domain.Engine;
 import io.bluegreen.domain.EngineScope;
 import io.bluegreen.domain.EngineSnapshot;
+import io.bluegreen.domain.ObjectMetrics;
 import io.bluegreen.domain.OperationRecord;
+import io.bluegreen.domain.SupersetSnapshot;
 import io.bluegreen.domain.TableMetrics;
 import io.bluegreen.domain.Target;
 import io.bluegreen.domain.VerifyCheck;
@@ -14,6 +16,7 @@ import io.bluegreen.domain.VerifyResult;
 import io.bluegreen.error.SyncException;
 import io.bluegreen.pg.BackfillBatch;
 import io.bluegreen.pg.PostgresBlueGreenRepository;
+import io.bluegreen.ss.SupersetBlueGreenRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -48,6 +51,8 @@ class OperationServiceTest {
     @Mock
     private ClickHouseBlueGreenRepository clickHouse;
     @Mock
+    private SupersetBlueGreenRepository superset;
+    @Mock
     private VerificationService verificationService;
     @Mock
     private AuditRepository audit;
@@ -56,7 +61,7 @@ class OperationServiceTest {
 
     @BeforeEach
     void setUp() {
-        operationService = new OperationService(postgres, clickHouse, verificationService, audit);
+        operationService = new OperationService(postgres, clickHouse, superset, verificationService, audit);
         when(audit.saveOperation(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -65,21 +70,25 @@ class OperationServiceTest {
     class Backfill {
 
         @Test
-        @DisplayName("PostgreSQL 应循环到 finished，ClickHouse 按更大批次执行一次")
+        @DisplayName("PostgreSQL 应循环到 finished，ClickHouse 按更大批次执行一次，Superset 同步影子对象")
         void shouldLoopPostgresUntilFinished() {
             when(postgres.backfill(500)).thenReturn(
                     new BackfillBatch(500, 500, false),
                     new BackfillBatch(500, 1_000, true));
             when(clickHouse.backfill(50_000))
                     .thenReturn(BackfillProgress.of(200_000, 200_000, true, Instant.now()));
+            when(superset.sync()).thenReturn(4);
+            when(superset.snapshot()).thenReturn(supersetSnapshot(true));
 
             OperationRecord record = operationService.backfill(EngineScope.ALL, 500, 50_000);
 
             assertThat(record.status()).isEqualTo("SUCCEEDED");
             verify(postgres, times(2)).backfill(500);
             verify(clickHouse, times(1)).backfill(50_000);
+            verify(superset, times(1)).sync();
             assertThat(detailMap(record, "pg").get("processed")).isEqualTo(1_000);
             assertThat(detailMap(record, "ch").get("completed")).isEqualTo(true);
+            assertThat(detailMap(record, "ss").get("completed")).isEqualTo(true);
         }
     }
 
@@ -121,25 +130,44 @@ class OperationServiceTest {
         }
 
         @Test
-        @DisplayName("门禁通过后先校验，再依次切换 PostgreSQL 与 ClickHouse")
+        @DisplayName("门禁通过后先校验，再依次切换 PostgreSQL、ClickHouse 与 Superset")
         void shouldVerifyBeforeSwitching() {
             when(postgres.snapshot()).thenReturn(snapshot(true));
             when(clickHouse.snapshot()).thenReturn(snapshot(true));
+            when(superset.snapshot()).thenReturn(supersetSnapshot(true));
             when(verificationService.verify(EngineScope.ALL)).thenReturn(Map.of(
                     Engine.PG, verifyResult(true),
-                    Engine.CH, verifyResult(true)));
+                    Engine.CH, verifyResult(true),
+                    Engine.SS, verifyResult(true)));
             when(postgres.switchTarget(Target.GREEN, false)).thenReturn("pg switched");
             when(clickHouse.switchTarget(Target.GREEN, false)).thenReturn("ch switched");
+            when(superset.switchTarget(Target.GREEN, false)).thenReturn("ss switched");
 
             OperationRecord record = operationService.switchTarget(EngineScope.ALL, Target.GREEN, false);
 
             assertThat(record.status()).isEqualTo("SUCCEEDED");
-            InOrder order = inOrder(postgres, clickHouse, verificationService);
+            InOrder order = inOrder(postgres, clickHouse, superset, verificationService);
             order.verify(postgres).snapshot();
             order.verify(clickHouse).snapshot();
+            order.verify(superset).snapshot();
             order.verify(verificationService).verify(EngineScope.ALL);
             order.verify(postgres).switchTarget(Target.GREEN, false);
             order.verify(clickHouse).switchTarget(Target.GREEN, false);
+            order.verify(superset).switchTarget(Target.GREEN, false);
+        }
+
+        @Test
+        @DisplayName("Superset 影子对象未复制完成时拒绝切换")
+        void shouldRejectWhenSupersetShadowIncomplete() {
+            when(postgres.snapshot()).thenReturn(snapshot(true));
+            when(clickHouse.snapshot()).thenReturn(snapshot(true));
+            when(superset.snapshot()).thenReturn(supersetSnapshot(false));
+
+            assertThatThrownBy(() -> operationService.switchTarget(EngineScope.ALL, Target.GREEN, false))
+                    .isInstanceOfSatisfying(SyncException.class,
+                            e -> assertThat(e.getMessage()).contains("Superset 影子对象尚未复制完成"));
+
+            verify(superset, never()).switchTarget(any(), anyBoolean());
         }
 
         @Test
@@ -147,9 +175,11 @@ class OperationServiceTest {
         void shouldMarkPartialWhenSecondEngineFails() {
             when(postgres.snapshot()).thenReturn(snapshot(true));
             when(clickHouse.snapshot()).thenReturn(snapshot(true));
+            when(superset.snapshot()).thenReturn(supersetSnapshot(true));
             when(verificationService.verify(EngineScope.ALL)).thenReturn(Map.of(
                     Engine.PG, verifyResult(true),
-                    Engine.CH, verifyResult(true)));
+                    Engine.CH, verifyResult(true),
+                    Engine.SS, verifyResult(true)));
             when(postgres.switchTarget(Target.GREEN, false)).thenReturn("pg switched");
             when(clickHouse.switchTarget(Target.GREEN, false))
                     .thenThrow(SyncException.database(Engine.CH, "切换", new IllegalStateException("boom")));
@@ -171,14 +201,18 @@ class OperationServiceTest {
         void shouldRunAllSteps() {
             when(verificationService.verify(EngineScope.ALL)).thenReturn(Map.of(
                     Engine.PG, verifyResult(true),
-                    Engine.CH, verifyResult(true)));
+                    Engine.CH, verifyResult(true),
+                    Engine.SS, verifyResult(true)));
             when(postgres.backfill(500)).thenReturn(new BackfillBatch(5_000, 5_000, true));
             when(clickHouse.backfill(50_000))
                     .thenReturn(BackfillProgress.of(200_000, 200_000, true, Instant.now()));
+            when(superset.sync()).thenReturn(5);
             when(postgres.snapshot()).thenReturn(snapshot(true));
             when(clickHouse.snapshot()).thenReturn(snapshot(true));
+            when(superset.snapshot()).thenReturn(supersetSnapshot(true));
             when(postgres.switchTarget(Target.GREEN, false)).thenReturn("pg switched");
             when(clickHouse.switchTarget(Target.GREEN, false)).thenReturn("ch switched");
+            when(superset.switchTarget(Target.GREEN, false)).thenReturn("ss switched");
 
             OperationRecord record = operationService.pipeline(EngineScope.ALL, 500, 50_000);
 
@@ -205,6 +239,15 @@ class OperationServiceTest {
             assertThat(record.status()).isEqualTo("SUCCEEDED");
             verify(verificationService, never()).verify(any());
         }
+    }
+
+    private SupersetSnapshot supersetSnapshot(boolean completed) {
+        return new SupersetSnapshot(
+                Target.BLUE,
+                Instant.parse("2026-01-01T00:00:00Z"),
+                new ObjectMetrics(2, 3, 1),
+                new ObjectMetrics(2, 3, 1),
+                BackfillProgress.of(completed ? 6 : 3, 6, completed, null));
     }
 
     private EngineSnapshot snapshot(boolean backfillCompleted) {

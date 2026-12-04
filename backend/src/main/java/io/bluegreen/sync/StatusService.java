@@ -7,11 +7,14 @@ import io.bluegreen.domain.BackfillProgress;
 import io.bluegreen.domain.Engine;
 import io.bluegreen.domain.EngineSnapshot;
 import io.bluegreen.domain.EngineStatus;
+import io.bluegreen.domain.ObjectMetrics;
 import io.bluegreen.domain.OperationRecord;
+import io.bluegreen.domain.SupersetSnapshot;
 import io.bluegreen.domain.SyncStatus;
 import io.bluegreen.domain.TableMetrics;
 import io.bluegreen.domain.VerifyResult;
 import io.bluegreen.pg.PostgresBlueGreenRepository;
+import io.bluegreen.ss.SupersetBlueGreenRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Service;
@@ -29,6 +32,7 @@ public class StatusService {
 
     private final PostgresBlueGreenRepository postgres;
     private final ClickHouseBlueGreenRepository clickHouse;
+    private final SupersetBlueGreenRepository superset;
     private final AuditRepository audit;
     private final OperationService operationService;
     private final BlueGreenProperties properties;
@@ -36,12 +40,14 @@ public class StatusService {
 
     public StatusService(PostgresBlueGreenRepository postgres,
                          ClickHouseBlueGreenRepository clickHouse,
+                         SupersetBlueGreenRepository superset,
                          AuditRepository audit,
                          OperationService operationService,
                          BlueGreenProperties properties,
                          ObjectProvider<BuildProperties> buildProperties) {
         this.postgres = postgres;
         this.clickHouse = clickHouse;
+        this.superset = superset;
         this.audit = audit;
         this.operationService = operationService;
         this.properties = properties;
@@ -51,9 +57,10 @@ public class StatusService {
 
     public SyncStatus currentStatus() {
         Map<Engine, VerifyResult> verifications = audit.latestVerifications();
-        List<EngineStatus> engines = new ArrayList<>(2);
+        List<EngineStatus> engines = new ArrayList<>(3);
         engines.add(readPostgres(verifications.get(Engine.PG)));
         engines.add(readClickHouse(verifications.get(Engine.CH)));
+        engines.add(readSuperset(verifications.get(Engine.SS)));
 
         boolean healthy = engines.stream().allMatch(EngineStatus::reachable);
         boolean synchronizedState = engines.stream().allMatch(EngineStatus::inSync);
@@ -83,6 +90,53 @@ public class StatusService {
         } catch (Exception e) {
             return unreachable(Engine.CH, e);
         }
+    }
+
+    private EngineStatus readSuperset(VerifyResult verification) {
+        try {
+            return toSupersetStatus(superset.snapshot(), verification);
+        } catch (Exception e) {
+            return unreachable(Engine.SS, e);
+        }
+    }
+
+    private EngineStatus toSupersetStatus(SupersetSnapshot snapshot, VerifyResult verification) {
+        ObjectMetrics blue = snapshot.blue();
+        ObjectMetrics green = snapshot.green();
+        long rowDiff = blue.total() - green.total();
+        BackfillProgress backfill = snapshot.progress();
+
+        List<String> issues = new ArrayList<>();
+        // green 侧多出来的对象是发布窗口内新增的 chart，不算差异；只有 blue 多于 green 才说明影子没准备齐
+        if (rowDiff > 0) {
+            issues.add("仍有 %d 个 blue 对象没有影子对象".formatted(rowDiff));
+        }
+        if (!backfill.completed()) {
+            issues.add("影子对象未复制完成（%d/%d）".formatted(backfill.lastId(), backfill.maxId()));
+        }
+        if (verification != null && !verification.passed()) {
+            issues.add("最近一次一致性校验未通过");
+        }
+
+        boolean inSync = rowDiff <= 0 && (verification == null || verification.passed());
+
+        return new EngineStatus(
+                Engine.SS,
+                Engine.SS.displayName(),
+                true,
+                snapshot.activeTarget(),
+                snapshot.switchedAt(),
+                new TableMetrics(blue.total(), BigDecimal.ZERO, blue.total()),
+                new TableMetrics(green.total(), BigDecimal.ZERO, green.total()),
+                rowDiff,
+                BigDecimal.ZERO,
+                backfill,
+                verification,
+                inSync,
+                issues,
+                null,
+                blue,
+                green);
     }
 
     private EngineStatus toStatus(Engine engine, EngineSnapshot snapshot, VerifyResult verification) {
@@ -130,6 +184,8 @@ public class StatusService {
                 verification,
                 inSync,
                 issues,
+                null,
+                null,
                 null);
     }
 
@@ -149,6 +205,8 @@ public class StatusService {
                 null,
                 false,
                 List.of(engine.displayName() + " 不可用"),
-                message);
+                message,
+                null,
+                null);
     }
 }
